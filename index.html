@@ -78,7 +78,12 @@ details{margin:0 0 12px}summary{cursor:pointer;color:var(--mute);font-size:14px;
 .lbx{display:grid;gap:12px;padding:12px;width:100%;max-width:900px}
 .lbx img{width:100%;max-height:76vh;object-fit:contain}
 .lbb{display:flex;gap:10px}.lbb button{flex:1}
-#toast{position:fixed;left:50%;bottom:88px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;z-index:10;max-width:90vw}
+#toast{position:fixed;left:50%;bottom:88px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:6px 6px 6px 16px;border-radius:10px;font-size:14px;z-index:10;max-width:92vw;display:flex;align-items:center;gap:8px}
+#toast[hidden]{display:none}#toast span{padding:6px 10px 6px 0;white-space:nowrap}
+#toast button{color:light-dark(#e6f5c8,#00463c);background:none;min-height:40px;padding:0 12px;font-size:15px}
+.card h3 .ct{flex:1}
+.del{color:var(--coral);min-height:44px;width:44px;padding:0;display:grid;place-items:center;flex:none}
+.del svg{width:22px;height:22px}
 </style></head><body>
 <header><div class="in"><button class="back" id="back" hidden>← Elenco</button><h1 id="ttl">Sopralluoghi</h1><span id="st">Avvio…</span></div></header>
 <main id="app"><p class="mute">Caricamento…</p></main>

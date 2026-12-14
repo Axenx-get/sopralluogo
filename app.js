@@ -2,7 +2,7 @@
    Tutti i dati restano sul telefono (IndexedDB). Nessun server. */
 'use strict';
 {
-const VERSIONE='1.0';
+const VERSIONE='1.1';
 const $=s=>document.querySelector(s);
 const app=$('#app'),st=$('#st'),ttl=$('#ttl'),back=$('#back'),toastEl=$('#toast');
 const STATI=['Buono','Discreto','Mediocre','Cattivo','Pessimo'];
@@ -15,6 +15,7 @@ const ALT=['Depositi di polvere','Macchie','Gore','Foxing','Ossidazione degli in
 const DEF_RED='Alessandro De Cupis — Laboratorio De Cupis';
 const DEF_FOOT='Laboratorio De Cupis · Via Carlo Cattaneo 74, 00012 Guidonia Montecelio (RM) · alessandro.decupis@gmail.com';
 const CAM='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg>';
+const BIN='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
 const GAL='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m3 16 5-5 5 5 3-3 5 5"/><circle cx="16" cy="9" r="1.5"/></svg>';
 const MIME={pdf:'application/pdf',odt:'application/vnd.oasis.opendocument.text',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',zip:'application/zip'};
 
@@ -22,7 +23,13 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const fmtD=s=>{if(!s)return'';const p=s.split('-');return p.length===3?p[2]+'/'+p[1]+'/'+p[0]:s};
-let tt;function toast(t){toastEl.textContent=t;toastEl.hidden=false;clearTimeout(tt);tt=setTimeout(()=>toastEl.hidden=true,3200)}
+let tt,toastEnd=null;
+function toast(t,action,onAction,ms){
+  if(toastEnd){const f=toastEnd;toastEnd=null;f()}
+  clearTimeout(tt);toastEl.innerHTML='';const sp=document.createElement('span');sp.textContent=t;toastEl.appendChild(sp);
+  if(action){const b=document.createElement('button');b.textContent=action;b.onclick=()=>{clearTimeout(tt);toastEnd=null;toastEl.hidden=true;onAction()};toastEl.appendChild(b)}
+  toastEl.hidden=false;tt=setTimeout(()=>{toastEl.hidden=true;if(toastEnd){const f=toastEnd;toastEnd=null;f()}},ms||3200);
+}
 
 /* ---------- archivio sul telefono ---------- */
 let dbP=null,noDb=false;
@@ -81,7 +88,7 @@ function phHTML(s){
   `<label class="add">${CAM}Scatta<input type="file" accept="image/*" capture="environment" hidden></label><label class="add">${GAL}Galleria<input type="file" accept="image/*" multiple hidden></label>`;
 }
 function card(s,i){
-  return `<article class="card" data-i="${i}"><h3><span class="n">${i+1}</span><span class="ct">${esc(s.tit||'Nuova scheda')}</span></h3>
+  return `<article class="card" data-i="${i}"><h3><span class="n">${i+1}</span><span class="ct">${esc(s.tit||'Nuova scheda')}</span><button class="del" data-dels aria-label="Elimina scheda ${i+1}" title="Elimina scheda">${BIN}</button></h3>
 <div class="row2"><div class="field"><label for="t_${s.id}">Oggetto</label><input id="t_${s.id}" data-s="tit" value="${esc(s.tit)}" placeholder="es. Registro delle delibere, vol. 3"></div>
 <div class="field"><label for="g_${s.id}">Segnatura / collocazione</label><input id="g_${s.id}" data-s="seg" value="${esc(s.seg)}"></div></div>
 <div class="row2"><div class="field"><label for="u_${s.id}">Tipo di supporto</label><input id="u_${s.id}" data-s="supp" list="dl_supp" value="${esc(s.supp)}"></div>
@@ -90,8 +97,7 @@ function card(s,i){
 <div class="field"><label for="d_${s.id}">Descrizione</label><textarea id="d_${s.id}" data-s="descr" placeholder="Alterazioni, danni, interventi pregressi…">${esc(s.descr)}</textarea></div>
 <div class="field"><span class="lab">Priorità d'intervento</span><div class="stati">${PRIO.map(x=>`<button class="sto pr${s.prio===x?' on':''}" data-pr="${x}" style="--c:${PC[x]}">${x}</button>`).join('')}</div></div>
 <div class="chips">${ALT.map(a=>`<button class="chip" data-alt="${esc(a)}">+ ${esc(a)}</button>`).join('')}</div>
-<div class="ph">${phHTML(s)}</div>
-<div class="cf"><button class="dan sm" data-dels>Elimina scheda</button></div></article>`;
+<div class="ph">${phHTML(s)}</div></article>`;
 }
 function renderEd(){
   ttl.textContent='Sopralluogo';back.hidden=false;
@@ -167,6 +173,22 @@ async function delSop(){
   cur=null;render();toast('Sopralluogo eliminato');
 }
 
+function delScheda(i){
+  const o=cur,s=o.schede[i];if(!s)return;
+  const y=window.scrollY;
+  o.schede.splice(i,1);let auto=null;
+  if(!o.schede.length){auto=newS();o.schede.push(auto)}
+  touch();render();window.scrollTo(0,y);
+  let undone=false;
+  toast(`Scheda ${i+1} eliminata`,'Annulla',()=>{
+    undone=true;
+    if(auto&&o.schede.length===1&&o.schede[0]===auto&&!auto.tit&&!auto.descr&&!auto.foto.length)o.schede=[];
+    o.schede.splice(Math.min(i,o.schede.length),0,s);
+    if(cur===o){touch();render();window.scrollTo(0,y)}else{o.upd=Date.now();list[o.id]=o;sopPut(JSON.parse(JSON.stringify(o)))}
+  },7000);
+  toastEnd=()=>{if(!undone)for(const f of s.foto)fotoDel(f.k)};
+}
+
 /* ---------- eventi ---------- */
 app.addEventListener('input',e=>{
   const t=e.target;if(!cur)return;
@@ -198,11 +220,7 @@ app.addEventListener('click',e=>{
     v=v?(/[.;:,]$/.test(v)?v+' ':v+', ')+a.toLowerCase():a;ta.value=v;s.descr=v;touch();return;
   }
   if(b.tagName==='FIGURE')return lightbox(s,+b.dataset.j);
-  if(b.hasAttribute('data-dels')){
-    if(!armed(b))return;
-    for(const f of s.foto)fotoDel(f.k);
-    cur.schede.splice(+c.dataset.i,1);if(!cur.schede.length)cur.schede.push(newS());touch();render();
-  }
+  if(b.hasAttribute('data-dels'))return delScheda(+c.dataset.i);
 });
 back.addEventListener('click',()=>{flush();cur=null;render();window.scrollTo(0,0)});
 
