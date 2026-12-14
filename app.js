@@ -2,16 +2,21 @@
    Tutti i dati restano sul telefono (IndexedDB). Nessun server. */
 'use strict';
 {
-const VERSIONE='1.4';
+const VERSIONE='1.5';
 const $=s=>document.querySelector(s);
 const app=$('#app'),st=$('#st'),ttl=$('#ttl'),back=$('#back'),toastEl=$('#toast');
 const STATI=['Buono','Discreto','Mediocre','Cattivo','Pessimo'];
 const PRIO=['Alta','Media','Bassa'];
 const PC={Alta:'#c8321e',Media:'#b8891f',Bassa:'#6d8f86'};
-const SUPP=['Carta','Carta da lucido','Pergamena','Cartoncino','Carta e pergamena','Stampa fotografica'];
-const LEG=['Assente','Brossura','Cartonato','Mezza pelle','Piena pelle','Pergamena floscia','Coperta in tela','Legatura orientale/islamica'];
+const SUPP=['Carta a mano','Carta meccanica','Carta da lucido','Carta patinata','Cartoncino','Pergamena','Carta e pergamena','Stampa fotografica'];
+const LEG=['Assente','Brossura','Cartonato','Mezza tela','Piena tela','Mezza pelle','Piena pelle','Pergamena floscia','Pergamena su cartoni','Legatura d\'archivio','Legatura islamica','Legatura orientale'];
+const DANNI_C=['Depositi di polvere','Macchie','Gore','Foxing','Ingiallimento','Imbrunimento','Infragilimento','Ossidazione degli inchiostri','Corrosione degli inchiostri','Sbiadimento della mediazione grafica','Pieghe','Grinze','Deformazioni','Strappi','Lacune','Abrasioni','Adesioni tra le carte','Nastri adesivi','Attacco microbiologico','Attacco entomatico','Rosicature di roditori','Restauri pregressi inadeguati'];
+const DANNI_L=['Depositi di polvere','Abrasioni della coperta','Spellature della pelle','Degrado della pelle (red rot)','Lacune della coperta','Distacco della coperta','Distacco dei piatti','Cerniere lesionate','Cerniere rotte','Dorso lacunoso','Dorso distaccato','Cuffie lacerate','Angoli consumati','Deformazione dei piatti','Cucitura allentata','Cucitura rotta','Fascicoli sciolti','Capitelli mancanti','Fermagli o borchie mancanti','Attacco microbiologico','Attacco entomatico','Restauri pregressi inadeguati'];
+const PARTI=[
+  {k:'C',tit:'Carte',tipo:'supp',tipoLab:'Tipo di supporto',list:'dl_supp',danni:DANNI_C,ph:'Supporto, mediazione grafica, alterazioni…'},
+  {k:'L',tit:'Legatura',tipo:'leg',tipoLab:'Tipo di legatura',list:'dl_leg',danni:DANNI_L,ph:'Coperta, dorso, cucitura, alterazioni…'}
+];
 const SC={Buono:'#2f7a62',Discreto:'#6d8f86',Mediocre:'#b8891f',Cattivo:'#ff6f59',Pessimo:'#c8321e'};
-const ALT=['Depositi di polvere','Macchie','Gore','Foxing','Ossidazione degli inchiostri','Lacune','Strappi','Pieghe','Abrasioni','Attacco microbiologico','Attacco entomatico','Distacco della legatura','Cucitura allentata','Deformazioni','Interventi pregressi'];
 const DEF_RED='Alessandro De Cupis — Laboratorio De Cupis';
 const DEF_FOOT='Laboratorio De Cupis · Via Carlo Cattaneo 74, 00012 Guidonia Montecelio (RM) · alessandro.decupis@gmail.com';
 const CAM='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg>';
@@ -53,6 +58,14 @@ const fotoPut=(k,b)=>tx('foto','readwrite',s=>s.put(b,k));
 const fotoDel=k=>tx('foto','readwrite',s=>s.delete(k));
 
 let list={},cur=null;
+/* schede create con la versione 1.4 o precedenti: stato e descrizione unici diventano quelli delle carte */
+function mig(o){
+  for(const s of o.schede||[]){
+    if(s.descrC===undefined){s.descrC=s.descr||'';s.statoC=s.stato||'';delete s.descr;delete s.stato}
+    for(const k of['descrL','statoL','supp','leg','prio','seg','tit'])if(s[k]===undefined)s[k]='';
+  }
+  return o;
+}
 const blobs=new Map(),urls=new Map();
 
 function status(){st.textContent=noDb?'Attenzione: archivio non disponibile':(pend||saving)?'Salvataggio…':'Salvato sul telefono'}
@@ -87,16 +100,21 @@ function phHTML(s){
   return s.foto.map((f,j)=>`<figure data-k="${esc(f.k)}" data-j="${j}"><img alt="Foto ${j+1}"><figcaption>${j+1}</figcaption></figure>`).join('')+
   `<label class="add">${CAM}Scatta<input type="file" accept="image/*" capture="environment" hidden></label><label class="add">${GAL}Galleria<input type="file" accept="image/*" multiple hidden></label>`;
 }
+function parte(s,p){
+  const st=s['stato'+p.k];
+  return `<fieldset class="part"><legend>${p.tit}</legend>
+<div class="field"><label for="${p.k}t_${s.id}">${p.tipoLab}</label><input id="${p.k}t_${s.id}" data-s="${p.tipo}" list="${p.list}" value="${esc(s[p.tipo])}" placeholder="Scegli o scrivi"></div>
+<div class="field"><span class="lab">Stato di conservazione</span><div class="stati">${STATI.map(x=>`<button class="sto${st===x?' on':''}" data-st="${x}" data-p="${p.k}" style="--c:${SC[x]}">${x}</button>`).join('')}</div></div>
+<div class="field"><label for="${p.k}n_${s.id}">Danni</label><select id="${p.k}n_${s.id}" data-dn="${p.k}"><option value="">+ Aggiungi un danno…</option>${p.danni.map(a=>`<option>${esc(a)}</option>`).join('')}</select></div>
+<div class="field"><label for="${p.k}d_${s.id}">Descrizione</label><textarea id="${p.k}d_${s.id}" data-s="descr${p.k}" placeholder="${p.ph}">${esc(s['descr'+p.k])}</textarea></div>
+</fieldset>`;
+}
 function card(s,i){
   return `<article class="card" data-i="${i}"><h3><span class="n">${i+1}</span><span class="ct">${esc(s.tit||'Nuova scheda')}</span><button class="del" data-dels aria-label="Elimina scheda ${i+1}" title="Elimina scheda">${BIN}</button></h3>
 <div class="row2"><div class="field"><label for="t_${s.id}">Oggetto</label><input id="t_${s.id}" data-s="tit" value="${esc(s.tit)}" placeholder="es. Registro delle delibere, vol. 3"></div>
 <div class="field"><label for="g_${s.id}">Segnatura / collocazione</label><input id="g_${s.id}" data-s="seg" value="${esc(s.seg)}"></div></div>
-<div class="row2"><div class="field"><label for="u_${s.id}">Tipo di supporto</label><input id="u_${s.id}" data-s="supp" list="dl_supp" value="${esc(s.supp)}"></div>
-<div class="field"><label for="l_${s.id}">Legatura</label><input id="l_${s.id}" data-s="leg" list="dl_leg" value="${esc(s.leg)}"></div></div>
-<div class="field"><span class="lab">Stato di conservazione</span><div class="stati">${STATI.map(x=>`<button class="sto${s.stato===x?' on':''}" data-st="${x}" style="--c:${SC[x]}">${x}</button>`).join('')}</div></div>
-<div class="field"><label for="d_${s.id}">Descrizione</label><textarea id="d_${s.id}" data-s="descr" placeholder="Alterazioni, danni, interventi pregressi…">${esc(s.descr)}</textarea></div>
+${PARTI.map(p=>parte(s,p)).join('')}
 <div class="field"><span class="lab">Priorità d'intervento</span><div class="stati">${PRIO.map(x=>`<button class="sto pr${s.prio===x?' on':''}" data-pr="${x}" style="--c:${PC[x]}">${x}</button>`).join('')}</div></div>
-<div class="chips">${ALT.map(a=>`<button class="chip" data-alt="${esc(a)}">+ ${esc(a)}</button>`).join('')}</div>
 <div class="ph">${phHTML(s)}</div></article>`;
 }
 function renderEd(){
@@ -159,7 +177,7 @@ function armed(b,label){
   return false;
 }
 
-const newS=()=>({id:uid(),tit:'',seg:'',supp:'',leg:'',stato:'',prio:'',descr:'',foto:[]});
+const newS=()=>({id:uid(),tit:'',seg:'',supp:'',statoC:'',descrC:'',leg:'',statoL:'',descrL:'',prio:'',foto:[]});
 function nuovo(){
   const last=Object.values(list).sort((a,b)=>(b.upd||0)-(a.upd||0))[0];
   cur={id:uid(),data:today(),comm:'',luogo:'',ogg:'',red:(last&&last.red)||DEF_RED,foot:(last&&last.foot)||DEF_FOOT,note:'',schede:[newS()],upd:Date.now()};
@@ -182,7 +200,7 @@ function delScheda(i){
   let undone=false;
   toast(`Scheda ${i+1} eliminata`,'Annulla',()=>{
     undone=true;
-    if(auto&&o.schede.length===1&&o.schede[0]===auto&&!auto.tit&&!auto.descr&&!auto.foto.length)o.schede=[];
+    if(auto&&o.schede.length===1&&o.schede[0]===auto&&!auto.tit&&!auto.descrC&&!auto.descrL&&!auto.foto.length)o.schede=[];
     o.schede.splice(Math.min(i,o.schede.length),0,s);
     if(cur===o){touch();render();window.scrollTo(0,y)}else{o.upd=Date.now();list[o.id]=o;sopPut(JSON.parse(JSON.stringify(o)))}
   },7000);
@@ -196,7 +214,14 @@ app.addEventListener('input',e=>{
   else if(t.dataset.s){const c=t.closest('.card');const s=cur.schede[+c.dataset.i];s[t.dataset.s]=t.value;if(t.dataset.s==='tit')c.querySelector('.ct').textContent=t.value||'Nuova scheda';touch()}
 });
 app.addEventListener('change',e=>{
-  const t=e.target;if(t.type!=='file'||!t.files||!t.files.length)return;
+  const t=e.target;
+  if(t.dataset.dn&&cur){
+    const a=t.value;t.value='';if(!a)return;
+    const c=t.closest('.card'),s=cur.schede[+c.dataset.i],key='descr'+t.dataset.dn;
+    const ta=c.querySelector(`textarea[data-s="${key}"]`);let v=ta.value.replace(/\s+$/,'');
+    v=v?(/[.;:,]$/.test(v)?v+' ':v+', ')+a.toLowerCase():a;ta.value=v;s[key]=v;touch();return;
+  }
+  if(t.type!=='file'||!t.files||!t.files.length)return;
   const files=[...t.files];t.value='';
   if(t.id==='rs')return restore(files[0]);
   if(!cur)return;const c=t.closest('.card');addPhotos(cur.schede[+c.dataset.i],files);
@@ -213,12 +238,8 @@ app.addEventListener('click',e=>{
   if(b.id==='exp')return exportSheet();
   if(b.id==='delSop'){if(armed(b,'Tocca ancora: elimina tutto, foto comprese'))delSop();return}
   const c=b.closest('.card');if(!c||!cur)return;const s=cur.schede[+c.dataset.i];
-  if(b.dataset.st){s.stato=s.stato===b.dataset.st?'':b.dataset.st;c.querySelectorAll('[data-st]').forEach(x=>x.classList.toggle('on',x.dataset.st===s.stato));touch();return}
+  if(b.dataset.st){const k='stato'+b.dataset.p;s[k]=s[k]===b.dataset.st?'':b.dataset.st;c.querySelectorAll(`[data-p="${b.dataset.p}"]`).forEach(x=>x.classList.toggle('on',x.dataset.st===s[k]));touch();return}
   if(b.dataset.pr){s.prio=s.prio===b.dataset.pr?'':b.dataset.pr;c.querySelectorAll('[data-pr]').forEach(x=>x.classList.toggle('on',x.dataset.pr===s.prio));touch();return}
-  if(b.dataset.alt){
-    const ta=c.querySelector('textarea');let v=ta.value.replace(/\s+$/,'');const a=b.dataset.alt;
-    v=v?(/[.;:,]$/.test(v)?v+' ':v+', ')+a.toLowerCase():a;ta.value=v;s.descr=v;touch();return;
-  }
   if(b.tagName==='FIGURE')return lightbox(s,+b.dataset.j);
   if(b.hasAttribute('data-dels'))return delScheda(+c.dataset.i);
 });
@@ -270,7 +291,8 @@ function exportSheet(){
   document.body.appendChild(ov);
 }
 function slug(s){return String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9]+/g,'_').replace(/^_|_$/g,'').slice(0,40)}
-function schedaRows(s){return[['Segnatura',s.seg],['Supporto',s.supp],['Legatura',s.leg],['Stato di conservazione',s.stato],["Priorità d'intervento",s.prio]].filter(r=>r[1])}
+function schedaRows(s){return[['Segnatura',s.seg],["Priorità d'intervento",s.prio]].filter(r=>r[1])}
+function parti(s){return PARTI.map(p=>({tit:p.tit,rows:[[p.tipoLab,s[p.tipo]],['Stato di conservazione',s['stato'+p.k]]].filter(r=>r[1]),descr:s['descr'+p.k]||''})).filter(x=>x.rows.length||x.descr)}
 function metaRows(o){return[['Committente',o.comm],['Sede / luogo',o.luogo],['Data',fmtD(o.data)],['Oggetto',o.ogg],['Redatto da',o.red]].filter(r=>r[1])}
 async function gather(o,msg){
   const out=[];let n=0,miss=0;const tot=o.schede.reduce((a,s)=>a+s.foto.length,0);
@@ -326,15 +348,15 @@ function makePdf(o,out){
   out.forEach(({s,fs},i)=>{
     need(28);
     text(`Scheda ${i+1}${s.tit?' — '+s.tit:''}`,14,'bold',GN,1.5);
-    const sr=schedaRows(s);
-    for(const[k,v]of sr){
+    const kv=rows=>{for(const[k,v]of rows){
       d.setFontSize(10);const ls=d.splitTextToSize(String(v),W-46);need(ls.length*4.8+.6);
       d.setFont('helvetica','bold');d.setTextColor(...GR);d.text(k,M,y+3.5);
       d.setFont('helvetica','normal');d.setTextColor(...INK);ls.forEach((l,q)=>d.text(l,M+46,y+3.5+q*4.8));
       y+=ls.length*4.8+.6;
-    }
-    if(sr.length)y+=2;
-    if(s.descr)text(s.descr,10.5,'normal',INK,3);
+    }if(rows.length)y+=1.5};
+    kv(schedaRows(s));
+    for(const pt of parti(s)){need(16);text(pt.tit,11.5,'bold',INK,.8);kv(pt.rows);if(pt.descr)text(pt.descr,10.5,'normal',INK,2.5)}
+    y+=1.5;
     for(let k=0;k<fs.length;k+=2){
       const pair=fs.slice(k,k+2).map(f=>{let w=cw,h=cw*f.h/f.w;if(h>maxH){h=maxH;w=h*f.w/f.h}return{...f,dw:w,dh:h}});
       const rh=Math.max(...pair.map(p=>p.dh))+7;need(rh);
@@ -373,7 +395,7 @@ function makeOdt(o,out){
   out.forEach(({s,fs},i)=>{
     b+=`<text:h text:style-name="H" text:outline-level="2">${T(`Scheda ${i+1}${s.tit?' — '+s.tit:''}`)}</text:h>`;
     for(const[k,v]of schedaRows(s))b+=lab(k,v);
-    if(s.descr)b+=p('Body',T(s.descr));
+    for(const pt of parti(s)){b+=`<text:h text:style-name="H3" text:outline-level="3">${esc(pt.tit)}</text:h>`;for(const[k,v]of pt.rows)b+=lab(k,v);if(pt.descr)b+=p('Body',T(pt.descr))}
     for(const f of fs){
       const nm=`Pictures/fig${String(f.n).padStart(3,'0')}.jpg`;z.file(nm,f.u8);
       pics+=`<manifest:file-entry manifest:full-path="${nm}" manifest:media-type="image/jpeg"/>`;
@@ -388,6 +410,7 @@ function makeOdt(o,out){
 <style:style style:name="Sub" style:family="paragraph"><style:paragraph-properties fo:margin-bottom="0.5cm"/><style:text-properties fo:font-size="12pt" fo:color="#5b6966"/></style:style>
 <style:style style:name="Meta" style:family="paragraph"><style:paragraph-properties fo:margin-bottom="0.1cm"/></style:style>
 <style:style style:name="H" style:family="paragraph"><style:paragraph-properties fo:margin-top="0.6cm" fo:margin-bottom="0.15cm" fo:keep-with-next="always"/><style:text-properties fo:font-size="14pt" fo:font-weight="bold" fo:color="#00463c"/></style:style>
+<style:style style:name="H3" style:family="paragraph"><style:paragraph-properties fo:margin-top="0.35cm" fo:margin-bottom="0.1cm" fo:keep-with-next="always"/><style:text-properties fo:font-size="12pt" fo:font-weight="bold"/></style:style>
 <style:style style:name="Body" style:family="paragraph"><style:paragraph-properties fo:margin-top="0.15cm" fo:margin-bottom="0.25cm"/></style:style>
 <style:style style:name="Img" style:family="paragraph"><style:paragraph-properties fo:text-align="center" fo:margin-top="0.2cm" fo:margin-bottom="0cm" fo:keep-with-next="always"/></style:style>
 <style:style style:name="Cap" style:family="paragraph"><style:paragraph-properties fo:text-align="center" fo:margin-bottom="0.3cm"/><style:text-properties fo:font-size="9pt" fo:font-style="italic" fo:color="#5b6966"/></style:style>
@@ -418,7 +441,11 @@ function makeDocx(o,out){
   out.forEach(({s,fs},i)=>{
     body+=para(run(`Scheda ${i+1}${s.tit?' — '+s.tit:''}`,{b:1,sz:28,c:G}),{before:360,after:80,lvl:1,keep:1});
     for(const[k,v]of schedaRows(s))body+=para(run(k+': ',{b:1,c:GR})+run(v),{after:40});
-    if(s.descr)body+=para(run(s.descr),{after:160});
+    for(const pt of parti(s)){
+      body+=para(run(pt.tit,{b:1,sz:24}),{before:200,after:60,lvl:2,keep:1});
+      for(const[k,v]of pt.rows)body+=para(run(k+': ',{b:1,c:GR})+run(v),{after:40});
+      if(pt.descr)body+=para(run(pt.descr),{after:120});
+    }
     for(const f of fs){
       const nm=`media/fig${String(f.n).padStart(3,'0')}.jpg`;z.file('word/'+nm,f.u8);
       const id='rId'+(rid++);rels+=`<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="${nm}"/>`;
@@ -461,7 +488,7 @@ function makeMd(o,out,base){
   out.forEach(({s,fs},i)=>{
     m+=`\n## Scheda ${i+1}${s.tit?' — '+s.tit:''}\n\n`;
     for(const[k,v]of schedaRows(s))m+=`- **${k}:** ${v}\n`;
-    if(s.descr)m+=`\n${br(s.descr)}\n`;
+    for(const pt of parti(s)){m+=`\n### ${pt.tit}\n\n`;for(const[k,v]of pt.rows)m+=`- **${k}:** ${v}\n`;if(pt.descr)m+=`\n${br(pt.descr)}\n`}
     for(const f of fs){const nm=`foto/fig${String(f.n).padStart(3,'0')}.jpg`;z.file(nm,f.u8);m+=`\n![Fig. ${f.n}](${nm})  \n*Fig. ${f.n}*\n`}
   });
   if(o.foot)m+=`\n---\n\n${o.foot}\n`;
@@ -496,7 +523,7 @@ async function restore(file){
       if(!o||!o.id||!Array.isArray(o.schede))continue;
       const l=list[o.id];if(l&&(l.upd||0)>=(o.upd||0))continue;
       for(const s of o.schede)for(const f of s.foto){const e=z.file('foto/'+f.k+'.jpg');if(e){const b=new Blob([await e.async('uint8array')],{type:'image/jpeg'});await fotoPut(f.k,b);blobs.set(f.k,b)}}
-      await sopPut(o);list[o.id]=o;n++;
+      mig(o);await sopPut(o);list[o.id]=o;n++;
     }
     render();toast(n?`Ripristinati ${n} sopralluoghi`:'Nessun sopralluogo nuovo nel backup');
   }catch(e){toast('Ripristino non riuscito')}
@@ -506,7 +533,7 @@ async function restore(file){
 (async()=>{
   try{if(navigator.storage&&navigator.storage.persist)await navigator.storage.persist()}catch(e){}
   const all=await sopAll();
-  for(const o of all||[])list[o.id]=o;
+  for(const o of all||[])list[o.id]=mig(o);
   render();
 })();
 if('serviceWorker' in navigator&&location.protocol!=='file:'){
