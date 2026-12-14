@@ -42,7 +42,10 @@ h2 span{font-size:15px;color:var(--mute);font-weight:500;margin-left:4px}
 .field{display:grid;gap:4px;margin-bottom:12px}
 .field label,.lab{font-size:13px;font-weight:600;color:var(--mute)}
 input,textarea,select{width:100%;padding:11px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg)}
-select{min-height:46px;color:var(--gt);font-weight:600;background:var(--lime);border-color:transparent}
+select{min-height:46px;color:var(--ink);background:var(--bg);appearance:none;-webkit-appearance:none;padding-right:40px;background-image:linear-gradient(45deg,transparent 50%,var(--gt) 50%),linear-gradient(135deg,var(--gt) 50%,transparent 50%);background-position:calc(100% - 20px) 50%,calc(100% - 14px) 50%;background-size:6px 6px;background-repeat:no-repeat}
+select[data-dn]{color:var(--limeink);font-weight:600;background-color:var(--lime);border-color:transparent}
+option{color:#14201d;background:#fff;font-weight:400}
+.altro{margin-top:6px}
 .part{border:1.5px solid var(--line);border-radius:12px;padding:6px 12px 2px;margin:0 0 14px;background:var(--bg);min-width:0}
 .part legend{font-weight:700;font-size:16px;color:var(--gt);padding:0 6px}
 input:focus,textarea:focus{border-color:var(--gt);outline:0}
@@ -88,7 +91,6 @@ details{margin:0 0 12px}summary{cursor:pointer;color:var(--mute);font-size:14px;
 .card h3 .ct{flex:1}
 .del{color:var(--coral);min-height:44px;width:44px;padding:0;display:grid;place-items:center;flex:none}
 .del svg{width:22px;height:22px}
-.mis{display:flex;align-items:center;gap:6px}.mis input{flex:1;text-align:center;padding:11px 6px}.mis span{color:var(--mute);flex:none}
 </style></head><body>
 <header><div class="in"><button class="back" id="back" hidden>← Elenco</button><h1 id="ttl">Sopralluoghi</h1><span id="st">Avvio…</span></div></header>
 <main id="app"><p class="mute">Caricamento…</p></main>

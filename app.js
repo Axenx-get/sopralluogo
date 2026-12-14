@@ -13,10 +13,8 @@ const LEG=['Assente','Brossura','Cartonato','Mezza tela','Piena tela','Mezza pel
 const DANNI_C=['Depositi di polvere','Macchie','Gore','Foxing','Ingiallimento','Imbrunimento','Infragilimento','Ossidazione degli inchiostri','Corrosione degli inchiostri','Sbiadimento della mediazione grafica','Pieghe','Grinze','Deformazioni','Strappi','Lacune','Abrasioni','Adesioni tra le carte','Nastri adesivi','Attacco microbiologico','Attacco entomatico','Rosicature di roditori','Restauri pregressi inadeguati'];
 const DANNI_L=['Depositi di polvere','Abrasioni della coperta','Spellature della pelle','Degrado della pelle (red rot)','Lacune della coperta','Distacco della coperta','Distacco dei piatti','Cerniere lesionate','Cerniere rotte','Dorso lacunoso','Dorso distaccato','Cuffie lacerate','Angoli consumati','Deformazione dei piatti','Cucitura allentata','Cucitura rotta','Fascicoli sciolti','Capitelli mancanti','Fermagli o borchie mancanti','Attacco microbiologico','Attacco entomatico','Restauri pregressi inadeguati'];
 const PARTI=[
-  {k:'C',tit:'Carte',tipo:'supp',tipoLab:'Tipo di supporto',list:'dl_supp',danni:DANNI_C,ph:'Supporto, mediazione grafica, alterazioni…',nc:true,
-   mis:[['mcH','Altezza','h'],['mcB','Larghezza','l']],misLab:'Misure (h × l)'},
-  {k:'L',tit:'Legatura',tipo:'leg',tipoLab:'Tipo di legatura',list:'dl_leg',danni:DANNI_L,ph:'Coperta, dorso, cucitura, alterazioni…',
-   mis:[['mlH','Altezza','h'],['mlB','Larghezza','l'],['mlS','Spessore','s']],misLab:'Misure (h × l × s)'}
+  {k:'C',tit:'Carte',tipo:'supp',tipoLab:'Tipo di supporto',opts:SUPP,danni:DANNI_C,ph:'Supporto, mediazione grafica, alterazioni…'},
+  {k:'L',tit:'Legatura',tipo:'leg',tipoLab:'Tipo di legatura',opts:LEG,danni:DANNI_L,ph:'Coperta, dorso, cucitura, alterazioni…'}
 ];
 const SC={Buono:'#2f7a62',Discreto:'#6d8f86',Mediocre:'#b8891f',Cattivo:'#ff6f59',Pessimo:'#c8321e'};
 const DEF_RED='Alessandro De Cupis — Laboratorio De Cupis';
@@ -64,7 +62,7 @@ let list={},cur=null;
 function mig(o){
   for(const s of o.schede||[]){
     if(s.descrC===undefined){s.descrC=s.descr||'';s.statoC=s.stato||'';delete s.descr;delete s.stato}
-    for(const k of['descrL','statoL','supp','leg','prio','seg','tit','nc','mcH','mcB','mlH','mlB','mlS'])if(s[k]===undefined)s[k]='';
+    for(const k of['descrL','statoL','supp','leg','prio','seg','tit'])if(s[k]===undefined)s[k]='';
   }
   return o;
 }
@@ -103,11 +101,10 @@ function phHTML(s){
   `<label class="add">${CAM}Scatta<input type="file" accept="image/*" capture="environment" hidden></label><label class="add">${GAL}Galleria<input type="file" accept="image/*" multiple hidden></label>`;
 }
 function parte(s,p){
-  const st=s['stato'+p.k];
+  const st=s['stato'+p.k],val=s[p.tipo]||'',altro=!!val&&!p.opts.includes(val);
   return `<fieldset class="part"><legend>${p.tit}</legend>
-<div class="field"><label for="${p.k}t_${s.id}">${p.tipoLab}</label><input id="${p.k}t_${s.id}" data-s="${p.tipo}" list="${p.list}" value="${esc(s[p.tipo])}" placeholder="Scegli o scrivi"></div>
-${p.nc?`<div class="field"><label for="${p.k}c_${s.id}">Numero di carte</label><input id="${p.k}c_${s.id}" data-s="nc" value="${esc(s.nc)}" placeholder="es. 240, oppure II + 240 + I"></div>`:''}
-<div class="field"><span class="lab">Misure in mm (${p.mis.map(m=>m[1].toLowerCase()).join(' × ')})</span><div class="mis">${p.mis.map(([k,l,h])=>`<input data-s="${k}" inputmode="decimal" aria-label="${l} ${p.tit.toLowerCase()} in mm" placeholder="${h}" value="${esc(s[k])}">`).join('<span>×</span>')}</div></div>
+<div class="field"><label for="${p.k}t_${s.id}">${p.tipoLab}</label><select id="${p.k}t_${s.id}" data-tp="${p.tipo}"><option value="">Scegli…</option>${p.opts.map(o=>`<option${o===val?' selected':''}>${esc(o)}</option>`).join('')}<option value="__altro"${altro?' selected':''}>Altro (scrivi)…</option></select>
+<input data-s="${p.tipo}" class="altro" value="${altro?esc(val):''}" placeholder="Scrivi il ${p.tit==='Carte'?'supporto':'tipo di legatura'}" aria-label="${p.tipoLab}: altro"${altro?'':' hidden'}></div>
 <div class="field"><span class="lab">Stato di conservazione</span><div class="stati">${STATI.map(x=>`<button class="sto${st===x?' on':''}" data-st="${x}" data-p="${p.k}" style="--c:${SC[x]}">${x}</button>`).join('')}</div></div>
 <div class="field"><label for="${p.k}n_${s.id}">Danni</label><select id="${p.k}n_${s.id}" data-dn="${p.k}"><option value="">+ Aggiungi un danno…</option>${p.danni.map(a=>`<option>${esc(a)}</option>`).join('')}</select></div>
 <div class="field"><label for="${p.k}d_${s.id}">Descrizione</label><textarea id="${p.k}d_${s.id}" data-s="descr${p.k}" placeholder="${p.ph}">${esc(s['descr'+p.k])}</textarea></div>
@@ -132,7 +129,6 @@ function renderEd(){
 ${cur.schede.map(card).join('')}
 <button class="sec wide" id="addS">+ Aggiungi scheda</button>
 <div class="danger"><button class="dan" id="delSop">Elimina sopralluogo</button></div>
-<datalist id="dl_supp">${SUPP.map(x=>`<option value="${esc(x)}">`).join('')}</datalist><datalist id="dl_leg">${LEG.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
 <div class="bar"><div class="in"><button class="sec" id="addS2">+ Scheda</button><button class="pri" id="exp">Esporta verbale</button></div></div>`;
   fillPhotos(app);
 }
@@ -181,7 +177,7 @@ function armed(b,label){
   return false;
 }
 
-const newS=()=>({id:uid(),tit:'',seg:'',supp:'',nc:'',mcH:'',mcB:'',statoC:'',descrC:'',leg:'',mlH:'',mlB:'',mlS:'',statoL:'',descrL:'',prio:'',foto:[]});
+const newS=()=>({id:uid(),tit:'',seg:'',supp:'',statoC:'',descrC:'',leg:'',statoL:'',descrL:'',prio:'',foto:[]});
 function nuovo(){
   const last=Object.values(list).sort((a,b)=>(b.upd||0)-(a.upd||0))[0];
   cur={id:uid(),data:today(),comm:'',luogo:'',ogg:'',red:(last&&last.red)||DEF_RED,foot:(last&&last.foot)||DEF_FOOT,note:'',schede:[newS()],upd:Date.now()};
@@ -217,8 +213,17 @@ app.addEventListener('input',e=>{
   if(t.dataset.m){cur[t.dataset.m]=t.value;touch()}
   else if(t.dataset.s){const c=t.closest('.card');const s=cur.schede[+c.dataset.i];s[t.dataset.s]=t.value;if(t.dataset.s==='tit')c.querySelector('.ct').textContent=t.value||'Nuova scheda';touch()}
 });
+app.addEventListener('pointerdown',e=>{
+  if(e.target.tagName==='SELECT'){const a=document.activeElement;if(a&&a!==e.target&&(a.tagName==='TEXTAREA'||a.tagName==='INPUT'))a.blur()}
+});
 app.addEventListener('change',e=>{
   const t=e.target;
+  if(t.dataset.tp&&cur){
+    const c=t.closest('.card'),s=cur.schede[+c.dataset.i],inp=t.parentNode.querySelector('.altro');
+    if(t.value==='__altro'){inp.hidden=false;s[t.dataset.tp]=inp.value;inp.focus()}
+    else{inp.hidden=true;inp.value='';s[t.dataset.tp]=t.value}
+    touch();return;
+  }
   if(t.dataset.dn&&cur){
     const a=t.value;t.value='';if(!a)return;
     const c=t.closest('.card'),s=cur.schede[+c.dataset.i],key='descr'+t.dataset.dn;
@@ -296,8 +301,7 @@ function exportSheet(){
 }
 function slug(s){return String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9]+/g,'_').replace(/^_|_$/g,'').slice(0,40)}
 function schedaRows(s){return[['Segnatura',s.seg],["Priorità d'intervento",s.prio]].filter(r=>r[1])}
-function misura(s,p){const v=p.mis.map(([k])=>String(s[k]||'').trim());return v.some(Boolean)?v.map(x=>x||'?').join(' × ')+' mm':''}
-function parti(s){return PARTI.map(p=>({tit:p.tit,rows:[[p.tipoLab,s[p.tipo]],...(p.nc?[['Numero di carte',s.nc]]:[]),[p.misLab,misura(s,p)],['Stato di conservazione',s['stato'+p.k]]].filter(r=>r[1]),descr:s['descr'+p.k]||''})).filter(x=>x.rows.length||x.descr)}
+function parti(s){return PARTI.map(p=>({tit:p.tit,rows:[[p.tipoLab,s[p.tipo]],['Stato di conservazione',s['stato'+p.k]]].filter(r=>r[1]),descr:s['descr'+p.k]||''})).filter(x=>x.rows.length||x.descr)}
 function metaRows(o){return[['Committente',o.comm],['Sede / luogo',o.luogo],['Data',fmtD(o.data)],['Oggetto',o.ogg],['Redatto da',o.red]].filter(r=>r[1])}
 async function gather(o,msg){
   const out=[];let n=0,miss=0;const tot=o.schede.reduce((a,s)=>a+s.foto.length,0);
