@@ -1,5 +1,5 @@
 /* Cambia VERSIONE a ogni aggiornamento dei file. */
-const VERSIONE = 'sopralluogo-1.5';
+const VERSIONE = 'sopralluogo-1.6';
 const FILES = ['./', './index.html', './app.js', './manifest.webmanifest',
   './lib/jspdf.umd.min.js', './lib/jszip.min.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png'];
