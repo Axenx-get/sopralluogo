@@ -2,7 +2,7 @@
    Tutti i dati restano sul telefono (IndexedDB). Nessun server. */
 'use strict';
 {
-const VERSIONE='1.1';
+const VERSIONE='1.2';
 const $=s=>document.querySelector(s);
 const app=$('#app'),st=$('#st'),ttl=$('#ttl'),back=$('#back'),toastEl=$('#toast');
 const STATI=['Buono','Discreto','Mediocre','Cattivo','Pessimo'];
@@ -231,12 +231,22 @@ function download(blob,name){
 }
 function deliver(box,blob,name){
   const ext=name.split('.').pop();const file=new File([blob],name,{type:MIME[ext]||blob.type||'application/octet-stream'});
-  let canShare=false;try{canShare=!!(navigator.canShare&&navigator.canShare({files:[file]}))}catch(e){}
-  box.innerHTML=`<div class="res"><b></b><span class="mute">${(blob.size/1048576).toFixed(1)} MB</span><div class="r"><button class="pri" data-dl>Salva</button>${canShare?'<button class="sec" data-sh>Condividi…</button>':''}</div></div>`;
+  let canShare=false;try{canShare=!!(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]}))}catch(e){}
+  box.innerHTML=`<div class="res"><b></b><span class="mute">${(blob.size/1048576).toFixed(1)} MB</span><div class="r"><button class="pri" data-dl>Salva</button><button class="sec" data-sh>Condividi…</button></div><p class="mute" data-msg></p></div>`;
   box.querySelector('b').textContent=name;
-  box.querySelector('[data-dl]').onclick=()=>{download(blob,name);toast('Salvato in Download')};
-  const sh=box.querySelector('[data-sh]');
-  if(sh)sh.onclick=async()=>{try{await navigator.share({files:[file],title:name})}catch(e){if(e&&e.name!=='AbortError')toast('Condivisione non riuscita')}};
+  const msg=box.querySelector('[data-msg]');
+  box.querySelector('[data-dl]').onclick=()=>{download(blob,name);msg.textContent='Salvato nella cartella Download.'};
+  box.querySelector('[data-sh]').onclick=async()=>{
+    if(!canShare){msg.textContent=navigator.share
+      ?`Android non permette di condividere file .${ext} da un'app web. Tocca Salva, poi condividilo dall'app File (cartella Download).`
+      :'Questo browser non supporta la condivisione: tocca Salva e invia il file dalla cartella Download.';return}
+    try{await navigator.share({files:[file]});msg.textContent=''}
+    catch(e){
+      const n=e&&e.name;
+      if(n==='AbortError')return;
+      msg.textContent=n==='NotAllowedError'?'Condivisione bloccata da Android: tocca di nuovo Condividi, oppure Salva e invia dalla cartella Download.':`Condivisione non riuscita (${n||'errore'}). Usa Salva e invia dalla cartella Download.`;
+    }
+  };
 }
 
 /* ---------- esportazione ---------- */
