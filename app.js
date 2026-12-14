@@ -2,7 +2,7 @@
    Tutti i dati restano sul telefono (IndexedDB). Nessun server. */
 'use strict';
 {
-const VERSIONE='1.3';
+const VERSIONE='1.4';
 const $=s=>document.querySelector(s);
 const app=$('#app'),st=$('#st'),ttl=$('#ttl'),back=$('#back'),toastEl=$('#toast');
 const STATI=['Buono','Discreto','Mediocre','Cattivo','Pessimo'];
@@ -509,5 +509,14 @@ async function restore(file){
   for(const o of all||[])list[o.id]=o;
   render();
 })();
-if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator&&location.protocol!=='file:'){
+  const had=!!navigator.serviceWorker.controller;let fatto=false;
+  navigator.serviceWorker.addEventListener('controllerchange',async()=>{
+    if(!had||fatto)return;fatto=true;
+    if(!cur){await flush();location.reload()}
+    else toast('Aggiornamento pronto: chiudi e riapri l\'app',null,null,6000);
+  });
+  navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)navigator.serviceWorker.getRegistration().then(r=>r&&r.update()).catch(()=>{})});
+}
 }
