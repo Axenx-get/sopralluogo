@@ -2,7 +2,7 @@
    Tutti i dati restano sul telefono (IndexedDB). Nessun server. */
 'use strict';
 {
-const VERSIONE='1.2';
+const VERSIONE='1.3';
 const $=s=>document.querySelector(s);
 const app=$('#app'),st=$('#st'),ttl=$('#ttl'),back=$('#back'),toastEl=$('#toast');
 const STATI=['Buono','Discreto','Mediocre','Cattivo','Pessimo'];
@@ -255,7 +255,7 @@ function exportSheet(){
   const nf=cur.schede.reduce((n,s)=>n+s.foto.length,0);
   const ov=document.createElement('div');ov.className='ov';
   ov.innerHTML=`<div class="sh"><h2>Esporta verbale</h2><p class="mute">${cur.schede.length} ${cur.schede.length===1?'scheda':'schede'} · ${nf} foto</p>
-<div class="fmt"><button class="pri" data-f="pdf">PDF</button><button class="sec" data-f="odt">ODT</button><button class="sec" data-f="docx">DOCX</button><button class="sec" data-f="md">Markdown + foto</button></div>
+<div class="fmt"><button class="pri" data-f="pdf">PDF</button><button class="sec" data-f="odt">ODT</button><button class="sec" data-f="docx">DOCX</button><button class="sec" data-f="md">Markdown + foto</button><button class="sec full" data-f="pack">Pacchetto: PDF + ODT + foto</button></div>
 <p class="mute" id="xp" role="status"></p><div id="xr"></div>
 <button data-c>Chiudi</button></div>`;
   const xp=ov.querySelector('#xp'),xr=ov.querySelector('#xr');let busy=false;
@@ -294,6 +294,7 @@ async function build(fmt,msg){
   if(fmt==='pdf'){blob=makePdf(o,g.out);name=base+'.pdf'}
   else if(fmt==='odt'){blob=await makeOdt(o,g.out);name=base+'.odt'}
   else if(fmt==='docx'){blob=await makeDocx(o,g.out);name=base+'.docx'}
+  else if(fmt==='pack'){blob=await makePack(o,g.out,base,msg);name=base+'_pacchetto.zip'}
   else{blob=await makeMd(o,g.out,base);name=base+'_md.zip'}
   return{blob,name,miss:g.miss};
 }
@@ -435,6 +436,20 @@ function makeDocx(o,out){
   z.file('word/styles.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles ${W}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:sz w:val="22"/><w:lang w:val="it-IT"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults></w:styles>`);
   z.file('word/document.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${W} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>${body}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="567" w:footer="567" w:gutter="0"/></w:sectPr></w:body></w:document>`);
   return z.generateAsync({type:'blob',mimeType:MIME.docx,compression:'DEFLATE'});
+}
+
+/* Pacchetto: PDF + ODT + foto, in una cartella con il nome del sopralluogo */
+async function makePack(o,out,base,msg){
+  const z=new window.JSZip();const dir=z.folder(base);
+  msg('Compongo il PDF…');dir.file(base+'.pdf',makePdf(o,out));
+  msg("Compongo l'ODT…");dir.file(base+'.odt',await makeOdt(o,out));
+  const fd=dir.folder('foto');
+  out.forEach(({s,fs},i)=>{
+    const sc='Scheda'+String(i+1).padStart(2,'0')+(slug(s.tit)?'_'+slug(s.tit):'');
+    for(const f of fs)fd.file(`${sc}_Fig${String(f.n).padStart(3,'0')}.jpg`,f.u8);
+  });
+  msg('Comprimo il pacchetto…');
+  return z.generateAsync({type:'blob',mimeType:MIME.zip});
 }
 
 /* Markdown */
